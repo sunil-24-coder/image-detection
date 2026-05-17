@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Image Detector Pro - Advanced Analysis</title>
+    <script src="https://cdn.jsdelivr.net/npm/exif-js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            background: 
+                radial-gradient(circle at 20% 80%, rgba(120,119,198,0.3) 0%, transparent 50%),
+                radial-gradient(circle at 80% 20%, rgba(255,119,198,0.3) 0%, transparent 50%),
+                radial-gradient(circle at 40% 40%, rgba(120,219,255,0.3) 0%, transparent 50%),
+                linear-gradient(135deg, #0c0c1a 0%, #1a1a3e 50%, #2a1a4e 100%);
+            min-height: 100vh;
+            padding: 20px;
+            color: #e0e6ed;
+            overflow-x: hidden;
+            position: relative;
+        }
+        
+        body::before {
+            content: '';
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background-image: 
+                radial-gradient(2px 2px at 20px 30px, #eee, transparent),
+                radial-gradient(2px 2px at 40px 70px, rgba(255,255,255,0.8), transparent),
+                radial-gradient(1px 1px at 90px 40px, #fff, transparent),
+                radial-gradient(1px 1px at 130px 80px, rgba(255,255,255,0.6), transparent);
+            background-repeat: repeat;
+            background-size: 200px 100px;
+            animation: sparkle 20s linear infinite;
+            pointer-events: none;
+            z-index: 1;
+        }
+        
+        @keyframes sparkle {
+            0% { transform: translateX(0) translateY(0); }
+            100% { transform: translateX(100px) translateY(100px); }
+        }
+
+        .container { max-width: 1400px; margin: 0 auto; position: relative; z-index: 2; }
+        
+        .header {
+            text-align: center; padding: 30px 0; position: relative;
+        }
+        .header h1 {
+            font-size: 3rem; background: linear-gradient(45deg, #fff, #a8b8ff, #c0d4ff);
+            -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+            background-clip: text; margin-bottom: 10px; font-weight: 800;
+        }
+        .header p { font-size: 1.2rem; color: #b0b8d0; max-width: 600px; margin: 0 auto; }
+
+        /* Control Panel */
+        .controls { 
+            background: rgba(20,25,40,0.8); backdrop-filter: blur(20px); 
+            border-radius: 24px; padding: 30px; margin-bottom: 30px; border: 1px solid rgba(255,255,255,0.1);
+        }
+        .upload-zone {
+            position: relative; background: rgba(255,255,255,0.05); border: 2px dashed rgba(120,200,255,0.5);
+            border-radius: 20px; padding: 50px 30px; text-align: center; transition: all 0.4s cubic-bezier(0.4,0,0.2,1);
+            cursor: pointer; overflow: hidden;
+        }
+        .upload-zone::before {
+            content: ''; position: absolute; top: 0; left: -100%; width: 100%; height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+            transition: left 0.5s;
+        }
+        .upload-zone:hover::before { left: 100%; }
+        .upload-zone.dragover {
+            border-color: #4ad5ff; background: rgba(74,213,255,0.1); transform: scale(1.02);
+        }
+        .upload-icon { font-size: 4.5rem; background: linear-gradient(45deg, #4ad5ff, #9f7aea); -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 20px; }
+        .upload-text { font-size: 1.4rem; font-weight: 600; margin-bottom: 10px; }
+        .upload-hint { color: #8a9bb5; font-size: 0.95rem; }
+        #imageInput { display: none; }
+
+        .batch-controls { 
+            display: flex; gap: 15px; justify-content: center; margin-top: 25px; flex-wrap: wrap;
+        }
+        .btn {
+            padding: 12px 24px; border: none; border-radius: 12px; font-weight: 600; cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.4,0,0.2,1); font-size: 0.9rem; display: inline-flex; align-items: center; gap: 8px;
+        }
+        .analyze-btn { 
+            background: linear-gradient(45deg, #ff6b9d, #c44569); color: white; 
+            box-shadow: 0 8px 25px rgba(255,107,157,0.4);
+        }
+        .analyze-btn:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 15px 35px rgba(255,107,157,0.6); }
+        .clear-btn { background: rgba(255,255,255,0.1); color: #fff; border: 1px solid rgba(255,255,255,0.2); }
+        .clear-btn:hover { background: rgba(255,255,255,0.2); }
+        .download-btn { background: linear-gradient(45deg, #4ade80, #22c55e); color: white; }
+
+        /* Analysis Grid */
+        .analysis-grid {
+            display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 25px; margin-bottom: 30px; opacity: 0; transform: translateY(30px);
+            transition: all 0.6s ease;
+        }
+        .analysis-grid.show { opacity: 1; transform: translateY(0); }
+        .analysis-card {
+            background: rgba(30,35,55,0.8); backdrop-filter: blur(15px); border-radius: 20px;
+            padding: 25px; border: 1px solid rgba(255,255,255,0.1); transition: all 0.3s ease;
+        }
+        .analysis-card:hover { transform: translateY(-5px); box-shadow: 0 20px 40px rgba(0,0,0,0.3); }
+        .analysis-card h3 { color: #a8b8ff; margin-bottom: 15px; font-size: 1.1rem; display: flex; align-items: center; gap: 10px; }
+        .analysis-meter {
+            width: 100%; height: 10px; background: rgba(255,255,255,0.1); border-radius: 5px; overflow: hidden; margin-top: 10px;
+        }
+        .meter-fill { height: 100%; border-radius: 5px; transition: width 1.5s ease; }
+        .fake-meter { background: linear-gradient(90deg, #ef4444, #f87171); }
+        .real-meter { background: linear-gradient(90deg, #10b981, #34d399); }
+
+        /* Main Result */
+        .main-result {
+            background: rgba(40,45,65,0.9); backdrop-filter: blur(25px); border-radius: 24px;
+            padding: 40px; text-align: center; margin: 40px 0; border: 1px solid rgba(255,255,255,0.15);
+            position: relative; overflow: hidden;
+        }
+        .main-result::before {
+            content: ''; position: absolute; inset: 0; background: linear-gradient(45deg, transparent 30%, rgba(255,255,255,0.1), transparent 70%);
+            transform: translateX(-100%) translateY(-100%) rotate(45deg); animation: shine 3s infinite;
+        }
+        .main-result.real { border: 2px solid #10b981; }
+        .main-result.fake { border: 2px solid #ef4444; }
+        .result-icon { font-size: 5rem; margin-bottom: 20px; }
+        .result-title { font-size: 2.5rem; font-weight: 800; margin-bottom: 15px; }
+        .result-confidence { font-size: 1.3rem; opacity: 0.9; }
+
+        /* History */
+        .history-section {
+            background: rgba(25,30,50,0.6); backdrop-filter: blur(15px); border-radius: 20px;
+            padding: 25px; margin-top: 30px; border: 1px solid rgba(255,255,255,0.08);
+        }
+        .history-item { 
+            display: flex; justify-content: space-between; align-items: center; padding: 15px; 
+            background: rgba(255,255,255,0.05); border-radius: 12px; margin-bottom: 10px; cursor: pointer;
+            transition: all 0.3s ease;
+        }
+        .history-item:hover { background: rgba(255,255,255,0.1); transform: translateX(5px); }
+
+        @media (max-width: 1024px) { .analysis-grid { grid-template-columns: 1fr 1fr; } }
+        @media (max-width: 768px) { 
+            .analysis-grid { grid-template-columns: 1fr; }
+            .header h1 { font-size: 2.2rem; }
+            .batch-controls { flex-direction: column; align-items: center; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1><i class="fas fa-shield-alt"></i> AI Image Detector Pro</h1>
+            <p>Advanced client-side analysis with metadata, ELA, frequency & provenance detection</p>
+        </div>
+
+        <div class="controls">
+            <div class="upload-zone" onclick="document.getElementById('imageInput').click()">
+                <i class="fas fa-cloud-upload-alt upload-icon"></i>
+                <div class="upload-text">Drop images here or click to browse</div>
+                <div class="upload-hint">Supports JPG, PNG, WEBP • Batch upload enabled</div>
+                <input type="file" id="imageInput" accept="image/*" multiple>
+            </div>
+            
+            <div class="batch-controls">
+                <button class="btn analyze-btn" id="analyzeBtn" onclick="analyzeImage()" disabled>
+                    <i class="fas fa-bolt"></i> Analyze All Images
+                </button>
+                <button class="btn clear-btn" onclick="clearAll()">
+                    <i class="fas fa-trash"></i> Clear All
+                </button>
+                <button class="btn download-btn" onclick="downloadReport()" id="downloadBtn" style="display:none;">
+                    <i class="fas fa-download"></i> Download Report
+                </button>
+            </div>
+        </div>
+
+        <div class="analysis-grid" id="analysisGrid" style="display:none;">
+            <div class="analysis-card">
+                <h3><i class="fas fa-image"></i> Original Image</h3>
+                <img id="original" style="width:100%; max-height:300px; object-fit:cover; border-radius:12px;">
+            </div>
+            <div class="analysis-card">
+                <h3><i class="fas fa-chart-wave"></i> ELA Analysis</h3>
+                <img id="ela" style="width:100%; max-height:300px; object-fit:cover; border-radius:12px;">
+                <div class="analysis-meter"><div class="meter-fill fake-meter" id="elaMeter" style="width:0%"></div></div>
+            </div>
+            <div class="analysis-card">
+                <h3><i class="fas fa-info-circle"></i> Metadata Score</h3>
+                <div id="metadataDetails"></div>
+                <div class="analysis-meter"><div class="meter-fill fake-meter" id="metadataMeter" style="width:0%"></div></div>
+            </div>
+        </div>
+
+        <div class="main-result" id="mainResult" style="display:none;">
+            <div class="result-icon" id="resultIcon"></div>
+            <div class="result-title" id="resultTitle"></div>
+            <div class="result-confidence" id="resultConfidence"></div>
+        </div>
+
+        <div class="history-section" id="historySection" style="display:none;">
+            <h3 style="margin-bottom: 20px; color: #a8b8ff;"><i class="fas fa-history"></i> Analysis History</h3>
+            <div id="historyList"></div>
+        </div>
+    </div>
+
+    <script>
+        let analysisHistory = JSON.parse(localStorage.getItem('aiDetectorHistory')) || [];
+        let currentAnalysis = null;
+        let elaCanvas = document.createElement('canvas');
+        let ctx = elaCanvas.getContext('2d');
+
+        // Enhanced UI initialization
+        updateHistoryUI();
+        setupEventListeners();
+
+        function setupEventListeners() {
+            const uploadZone = document.querySelector('.upload-zone');
+            const imageInput = document.getElementById('imageInput');
+            
+            // Drag & drop
+            uploadZone.addEventListener('dragover', (e) => {
+                e.preventDefault(); uploadZone.classList.add('dragover');
+            });
+            uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('dragover'));
+            uploadZone.addEventListener('drop', (e) => {
+                e.preventDefault(); uploadZone.classList.remove('dragover');
+                handleFiles(Array.from(e.dataTransfer.files).filter(f => f.type.startsWith('image/')));
+            });
+            
+            imageInput.addEventListener('change', (e) => {
+                handleFiles(Array.from(e.target.files));
+            });
+        }
+
+        function handleFiles(files) {
+            if (files.length === 0) return;
+            const file = files[0]; // Process first image for demo
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                document.getElementById('original').src = e.target.result;
+                document.getElementById('analysisGrid').style.display = 'grid';
+                document.getElementById('analysisGrid').classList.add('show');
+                computeELA();
+                document.getElementById('analyzeBtn').disabled = false;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function computeELA() {
+            const originalImg = document.getElementById('original');
+            elaCanvas.width = originalImg.naturalWidth;
+            elaCanvas.height = originalImg.naturalHeight;
+            ctx.drawImage(originalImg, 0, 0);
+            
+            const tempCanvas = document.createElement('canvas');
+            tempCanvas.width = elaCanvas.width;
+            tempCanvas.height = elaCanvas.height;
+            const tempCtx = tempCanvas.getContext('2d');
+            tempCtx.drawImage(originalImg, 0, 0);
+            
+            tempCanvas.toBlob((blob) => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const compressedImg = new Image();
+                    compressedImg.onload = () => {
+                        ctx.drawImage(compressedImg, 0, 0);
+                        const elaData = ctx.createImageData(elaCanvas.width, elaCanvas.height);
+                        const originalData = ctx.getImageData(0, 0, elaCanvas.width, elaCanvas.height);
+                        const compressedData = ctx.getImageData(0, 0, elaCanvas.width, elaCanvas.height);
+                        
+                        for (let i = 0; i < originalData.data.length; i += 4) {
+                            const diff = Math.abs(originalData.data[i] - compressedData.data[i]);
+                            elaData.data[i] = elaData.data[i+1] = elaData.data[i+2] = diff * 15;
+                            elaData.data[i+3] = 255;
+                        }
+                        ctx.putImageData(elaData, 0, 0);
+                        document.getElementById('ela').src = elaCanvas.toDataURL();
+                    };
+                    compressedImg.src = e.target.result;
+                };
+            }, 'image/jpeg', 0.9);
+        }
+
+        function analyzeImage() {
+            const analyzeBtn = document.getElementById('analyzeBtn');
+            analyzeBtn.disabled = true;
+            analyzeBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Analyzing...';
+
+            setTimeout(() => {
+                EXIF.getData(document.getElementById('original'), function() {
+                    const exif = EXIF.getAllTags(this);
+                    const metadataScore = checkMetadata(exif);
+                    const elaUniformity = computeUniformity();
+                    const frequencyScore = analyzeFrequency();
+                    
+                    const totalScore = Math.min(100, (metadataScore * 0.3 + (1 - elaUniformity) * 0.4 + frequencyScore * 0.3));
+                    currentAnalysis = { score: totalScore, metadata: metadataScore, ela: 1-elaUniformity, frequency: frequencyScore, timestamp: new Date().toLocaleString() };
+                    
+                    displayDetailedResults(currentAnalysis);
+                    updateHistory(currentAnalysis);
+                    document.getElementById('downloadBtn').style.display = 'inline-flex';
+                });
+                
+                analyzeBtn.disabled = false;
+                analyzeBtn.innerHTML = '<i class="fas fa-bolt"></i> Analyze All Images';
+            }, 2000);
+        }
+
+        function checkMetadata(exif) {
+            const suspicious = exif?.Software?.match(/DALL-E|Midjourney|Stable Diffusion/i) || 
+                              exif?.C2PA || exif?.['Content-Credentials'];
+            if (suspicious) return 95;
+            if (!exif || Object.key
